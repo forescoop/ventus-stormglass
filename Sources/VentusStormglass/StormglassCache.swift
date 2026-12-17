@@ -8,7 +8,7 @@ public actor StormglassCache {
         public let body: Data
     }
 
-    public static let freshLifetime: TimeInterval = 6 * 3600
+    public static let freshLifetime: TimeInterval = 3600
     public static let staleLifetime: TimeInterval = 24 * 3600
     public static let shared = StormglassCache(directory: defaultDirectory)
 
@@ -27,13 +27,21 @@ public actor StormglassCache {
     }
 
     public func forecast(for url: URL, now: Date) -> Data? {
-        guard let entry = entry(for: url), entry.date <= now, now.timeIntervalSince(entry.date) < Self.freshLifetime else { return nil }
-        return entry.body
+        fresh(for: url, now: now)?.body
     }
 
     public func stale(for url: URL, now: Date) -> Data? {
+        staleEntry(for: url, now: now)?.body
+    }
+
+    public func fresh(for url: URL, now: Date) -> Entry? {
+        guard let entry = entry(for: url), entry.date <= now, now.timeIntervalSince(entry.date) < Self.freshLifetime else { return nil }
+        return entry
+    }
+
+    public func staleEntry(for url: URL, now: Date) -> Entry? {
         guard let entry = entry(for: url), now.timeIntervalSince(entry.date) < Self.staleLifetime else { return nil }
-        return entry.body
+        return entry
     }
 
     public func store(_ data: Data, for url: URL, now: Date) {

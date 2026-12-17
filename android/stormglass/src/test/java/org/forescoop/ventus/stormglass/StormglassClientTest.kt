@@ -4,6 +4,8 @@ import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import org.forescoop.ventus.data.provider.ForecastLocation
+import org.forescoop.ventus.data.provider.ForecastProviderLimitException
+import org.forescoop.ventus.data.provider.ForecastProviderUsage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -137,15 +139,19 @@ class StormglassClientTest {
     }
 
     @Test
-    fun aFreshForecastIsReusedForSixHours() = runBlocking {
+    fun aFreshForecastIsReusedForAnHour() = runBlocking {
         val clock = Clock(start)
         val client = FakeClient(clock = clock)
-        provider(client).forecast(bariloche, emptyList())
+        assertEquals(3_600_000L, StormglassCache.FRESH_LIFETIME_MILLIS)
+        val first = provider(client).forecast(bariloche, emptyList())
+        assertEquals(start / 1000, first.forecasts.first().info!!.retrievedAt)
         clock.now = start + StormglassCache.FRESH_LIFETIME_MILLIS - 1
-        provider(client).forecast(bariloche, emptyList())
+        val cached = provider(client).forecast(bariloche, emptyList())
+        assertEquals(start / 1000, cached.forecasts.first().info!!.retrievedAt)
         assertEquals(1, client.sent.size)
         clock.now = start + StormglassCache.FRESH_LIFETIME_MILLIS
-        provider(client).forecast(bariloche, emptyList())
+        val refreshed = provider(client).forecast(bariloche, emptyList())
+        assertEquals(clock.now / 1000, refreshed.forecasts.first().info!!.retrievedAt)
         assertEquals(2, client.sent.size)
     }
 
@@ -170,15 +176,19 @@ class StormglassClientTest {
         clock.now = start + 7 * 3600 * 1000L
         val spot = provider(client).forecast(bariloche, emptyList())
         assertEquals(9.7, spot.forecasts.first().info!!.windSpeed("0")!!, 0.0)
-        assertThrows<StormglassDailyLimitException> { runBlocking { provider(client).forecast(marDelPlata, emptyList()) } }
+        val limit = assertThrows<ForecastProviderLimitException> { runBlocking { provider(client).forecast(marDelPlata, emptyList()) } }
+        assertEquals("stormglass", limit.providerId)
+        assertEquals(10, limit.dailyLimit)
+        assertEquals(ForecastProviderLimitException.nextUtcMidnight(clock.now), limit.resetsAtMillis)
     }
 
     @Test
     fun quotaExceededStopsTheNetworkForTheRestOfTheDay() {
         val client = FakeClient(status = { 402 })
         val provider = provider(client)
-        assertThrows<StormglassDailyLimitException> { runBlocking { provider.forecast(bariloche, emptyList()) } }
-        assertThrows<StormglassDailyLimitException> { runBlocking { provider.forecast(bariloche, emptyList()) } }
+        assertThrows<ForecastProviderLimitException> { runBlocking { provider.forecast(bariloche, emptyList()) } }
+        assertThrows<ForecastProviderLimitException> { runBlocking { provider.forecast(bariloche, emptyList()) } }
+        assertEquals(ForecastProviderUsage(10, 10), provider.usage)
         assertEquals(1, client.sent.size)
         assertEquals(10, provider.callsToday)
     }
