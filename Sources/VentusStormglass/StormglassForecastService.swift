@@ -53,7 +53,8 @@ public struct StormglassForecastService: ForecastProviding {
             name: "Stormglass",
             requiresAPIKey: true,
             isMixable: false,
-            apiKeyURL: apiKeyURL
+            apiKeyURL: apiKeyURL,
+            usage: { ForecastProviderUsage(calls: StormglassUsage.shared.callsToday, limit: StormglassUsage.shared.dailyLimit) }
         ) { StormglassForecastService(apiKey: apiKey) }
     }
 
@@ -89,7 +90,7 @@ public struct StormglassForecastService: ForecastProviding {
             Self.logger.error("No forecast request URL for \(location.latitude, privacy: .private), \(location.longitude, privacy: .private)")
             throw StormglassError.invalidRequest
         }
-        let data = try await forecast(url, key: key)
+        let (data, fetchedAt) = try await forecast(url, key: key)
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             Self.logger.error("Forecast response is not a JSON object (\(data.count, privacy: .public) bytes): \(Self.preview(data), privacy: .private)")
             throw StormglassError.invalidResponse
@@ -102,22 +103,40 @@ public struct StormglassForecastService: ForecastProviding {
             coordinate: (location.latitude, location.longitude),
             timeZone: location.timeZone
         )
-        if map == nil {
+        guard var map else {
             Self.logger.error("No usable forecast hours (\(data.count, privacy: .public) bytes): \(Self.preview(data), privacy: .private)")
+            return nil
+        }
+        if var models = map["forecast"] as? [String: Any] {
+            for (id, info) in models {
+                guard var info = info as? [String: Any] else { continue }
+                info["retrieved_at"] = Int(fetchedAt.timeIntervalSince1970)
+                models[id] = info
+            }
+            map["forecast"] = models
         }
         return map
     }
 
-    func forecast(_ url: URL, key: String) async throws -> Data {
-        if let data = await cache.forecast(for: url, now: now()) { return data }
+    func forecast(_ url: URL, key: String) async throws -> (Data, Date) {
+        if let entry = await cache.fresh(for: url, now: now()) { return (entry.body, entry.date) }
         do {
             let data = try await fetch(url, key: key)
-            await cache.store(data, for: url, now: now())
-            return data
+            let fetchedAt = now()
+            await cache.store(data, for: url, now: fetchedAt)
+            return (data, fetchedAt)
         } catch {
-            if let stale = await cache.stale(for: url, now: now()), Self.canUseStale(after: error) {
+            if let stale = await cache.staleEntry(for: url, now: now()), Self.canUseStale(after: error) {
                 Self.logger.info("Using the last Stormglass forecast after \(Self.describe(error), privacy: .public)")
-                return stale
+                return (stale.body, stale.date)
+            }
+            if case StormglassError.dailyLimitReached = error {
+                throw ForecastProviderLimitError(
+                    providerID: Self.providerID,
+                    providerName: providerName,
+                    dailyLimit: usage.dailyLimit,
+                    resetsAt: ForecastProviderLimitError.nextUTCMidnight(after: now())
+                )
             }
             throw error
         }

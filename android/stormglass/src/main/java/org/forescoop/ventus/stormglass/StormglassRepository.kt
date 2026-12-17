@@ -25,7 +25,7 @@ class StormglassRepository(private val client: StormglassClient = StormglassClie
         timeZone: String? = null
     ): SpotForecast {
         val key = apiKey?.trim()?.takeIf { it.isNotEmpty() } ?: throw StormglassMissingKeyException()
-        val response = client.forecast(latitude, longitude, key)
+        val (response, fetchedAt) = client.timedForecast(latitude, longitude, key)
         val json = StormglassTranslator.spotForecastJson(
             response,
             spotId ?: ForecastLocations.coordinateId(latitude, longitude),
@@ -35,6 +35,9 @@ class StormglassRepository(private val client: StormglassClient = StormglassClie
             longitude,
             timeZone
         ) ?: throw StormglassException(null, "No forecast data for this location")
+        json.getAsJsonObject("forecast")?.entrySet()?.forEach { (_, info) ->
+            if (info.isJsonObject) info.asJsonObject.addProperty("retrieved_at", fetchedAt / 1000)
+        }
         return spotForecast(json)
     }
 

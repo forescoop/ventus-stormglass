@@ -5,6 +5,7 @@ import org.forescoop.ventus.data.model.SpotForecast
 import org.forescoop.ventus.data.provider.ForecastLocation
 import org.forescoop.ventus.data.provider.ForecastModelInfo
 import org.forescoop.ventus.data.provider.ForecastProvider
+import org.forescoop.ventus.data.provider.ForecastProviderUsage
 import org.forescoop.ventus.data.provider.ProviderApiKeys
 import java.io.File
 
@@ -20,6 +21,7 @@ class StormglassForecastProvider(
     override val requiresApiKey = true
     override val isMixable = false
     override val apiKeyUrl = API_KEY_URL
+    override val usage: ForecastProviderUsage get() = ForecastProviderUsage(callsToday, dailyLimit)
 
     override suspend fun forecast(location: ForecastLocation, modelIds: List<String>): SpotForecast =
         repository.forecast(apiKey(), location.latitude, location.longitude, location.name, location.country, location.spotId, location.timeZone)

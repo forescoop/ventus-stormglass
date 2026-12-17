@@ -176,19 +176,26 @@ final class StormglassForecastServiceTests: XCTestCase {
         XCTAssertEqual(failed, 2)
     }
 
-    func testAFreshForecastIsReusedForSixHours() async throws {
+    func testAFreshForecastIsReusedForAnHour() async throws {
         let recorder = RequestRecorder()
         let clock = Clock(start)
         let service = service(clock: clock, recorder: recorder)
-        _ = try await service.forecast(at: bariloche, modelIDs: [])
-        clock.now = start.addingTimeInterval(6 * 3600 - 1)
-        _ = try await service.forecast(at: bariloche, modelIDs: [])
+        let first = try await service.forecast(at: bariloche, modelIDs: [])
+        XCTAssertEqual(first?.forecast?.retrievedAt, start)
+        clock.now = start.addingTimeInterval(3600 - 1)
+        let cached = try await service.forecast(at: bariloche, modelIDs: [])
+        XCTAssertEqual(cached?.forecast?.retrievedAt, start)
         var count = await recorder.requests.count
         XCTAssertEqual(count, 1)
-        clock.now = start.addingTimeInterval(6 * 3600)
-        _ = try await service.forecast(at: bariloche, modelIDs: [])
+        clock.now = start.addingTimeInterval(3600)
+        let refreshed = try await service.forecast(at: bariloche, modelIDs: [])
+        XCTAssertEqual(refreshed?.forecast?.retrievedAt, clock.now)
         count = await recorder.requests.count
         XCTAssertEqual(count, 2)
+    }
+
+    private func limit(at date: Date) -> ForecastProviderLimitError {
+        ForecastProviderLimitError(providerID: "stormglass", providerName: "Stormglass", dailyLimit: 10, resetsAt: ForecastProviderLimitError.nextUTCMidnight(after: date))
     }
 
     func testTheCacheSurvivesARestart() async throws {
@@ -213,17 +220,18 @@ final class StormglassForecastServiceTests: XCTestCase {
         clock.now = start.addingTimeInterval(7 * 3600)
         let spot = try await service.forecast(at: bariloche, modelIDs: [])
         XCTAssertEqual(spot?.forecast?.windSpeed(hh: "0"), 9.7)
+        XCTAssertEqual(spot?.forecast?.retrievedAt, start)
         clock.now = start.addingTimeInterval(25 * 3600)
         let elsewhere = ForecastLocation(latitude: -38.0, longitude: -57.5, name: "Mar del Plata", country: "Argentina")
-        await XCTAssertThrowsAsync(try await service.forecast(at: elsewhere, modelIDs: []), StormglassError.dailyLimitReached)
+        await XCTAssertThrowsAsync(try await service.forecast(at: elsewhere, modelIDs: []), limit(at: clock.now))
     }
 
     func testQuotaExceededStopsTheNetworkForTheRestOfTheDay() async throws {
         let recorder = RequestRecorder()
         let clock = Clock(start)
         let service = service(clock: clock, recorder: recorder, status: { 402 })
-        await XCTAssertThrowsAsync(try await service.forecast(at: bariloche, modelIDs: []), StormglassError.dailyLimitReached)
-        await XCTAssertThrowsAsync(try await service.forecast(at: bariloche, modelIDs: []), StormglassError.dailyLimitReached)
+        await XCTAssertThrowsAsync(try await service.forecast(at: bariloche, modelIDs: []), limit(at: start))
+        await XCTAssertThrowsAsync(try await service.forecast(at: bariloche, modelIDs: []), limit(at: start))
         let count = await recorder.requests.count
         XCTAssertEqual(count, 1)
         XCTAssertEqual(service.callsToday, 10)

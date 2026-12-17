@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.forescoop.ventus.data.provider.ForecastProviderLimitException
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -27,11 +28,15 @@ class StormglassCache(private val directory: File? = null) {
 
     private val entries = ConcurrentHashMap<String, Entry>()
 
-    fun forecast(url: String, now: Long): String? =
-        entry(url)?.takeIf { it.savedMillis <= now && now - it.savedMillis < FRESH_LIFETIME_MILLIS }?.body
+    fun forecast(url: String, now: Long): String? = fresh(url, now)?.body
 
-    fun stale(url: String, now: Long): String? =
-        entry(url)?.takeIf { now - it.savedMillis < STALE_LIFETIME_MILLIS }?.body
+    fun stale(url: String, now: Long): String? = staleEntry(url, now)?.body
+
+    fun fresh(url: String, now: Long): Entry? =
+        entry(url)?.takeIf { it.savedMillis <= now && now - it.savedMillis < FRESH_LIFETIME_MILLIS }
+
+    fun staleEntry(url: String, now: Long): Entry? =
+        entry(url)?.takeIf { now - it.savedMillis < STALE_LIFETIME_MILLIS }
 
     fun store(url: String, body: String, now: Long) {
         entries.entries.removeIf { now - it.value.savedMillis >= STALE_LIFETIME_MILLIS }
@@ -68,7 +73,7 @@ class StormglassCache(private val directory: File? = null) {
     }
 
     companion object {
-        const val FRESH_LIFETIME_MILLIS = 6 * 3600 * 1000L
+        const val FRESH_LIFETIME_MILLIS = 3600 * 1000L
         const val STALE_LIFETIME_MILLIS = 24 * 3600 * 1000L
     }
 }
@@ -83,19 +88,29 @@ open class StormglassClient(
     private val clock: () -> Long = System::currentTimeMillis,
     private val retryDelaysMillis: List<Long> = listOf(2_000)
 ) {
-    suspend fun forecast(latitude: Double, longitude: Double, apiKey: String): JsonObject {
+    suspend fun forecast(latitude: Double, longitude: Double, apiKey: String): JsonObject =
+        timedForecast(latitude, longitude, apiKey).first
+
+    suspend fun timedForecast(latitude: Double, longitude: Double, apiKey: String): Pair<JsonObject, Long> {
         val url = StormglassTranslator.forecastUrl(latitude, longitude)
         val key = url.toString()
-        cache.forecast(key, clock())?.let { return parseObject(it) }
+        cache.fresh(key, clock())?.let { return parseObject(it.body) to it.savedMillis }
         val body = try {
             fetch(url, apiKey).body.also { parseObject(it) }
         } catch (e: IOException) {
-            val stale = cache.stale(key, clock())
-            if (stale == null || !canUseStale(e)) throw e
-            return parseObject(stale)
+            val stale = cache.staleEntry(key, clock())
+            if (stale != null && canUseStale(e)) return parseObject(stale.body) to stale.savedMillis
+            if (e is StormglassDailyLimitException) {
+                throw ForecastProviderLimitException(
+                    StormglassForecastProvider.ID, "Stormglass", usage.dailyLimit,
+                    ForecastProviderLimitException.nextUtcMidnight(clock())
+                )
+            }
+            throw e
         }
-        cache.store(key, body, clock())
-        return parseObject(body)
+        val fetchedAt = clock()
+        cache.store(key, body, fetchedAt)
+        return parseObject(body) to fetchedAt
     }
 
     suspend fun fetch(url: HttpUrl, apiKey: String): StormglassResponse {
