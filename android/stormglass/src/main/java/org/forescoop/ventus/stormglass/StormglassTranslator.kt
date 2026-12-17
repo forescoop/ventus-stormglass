@@ -30,6 +30,7 @@ object StormglassTranslator {
     val PARAMS = listOf(
         "windSpeed", "gust", "windDirection", "airTemperature", "precipitation", "cloudCover", "humidity", "pressure",
         "waveHeight", "wavePeriod", "waveDirection", "windWaveHeight", "windWavePeriod", "windWaveDirection",
+        "swellHeight", "swellPeriod", "swellDirection", "waterTemperature",
     )
 
     private val compass = listOf("N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW")
@@ -92,6 +93,10 @@ object StormglassTranslator {
             value(item, "windWaveHeight")?.takeIf { it >= 0 }?.let { set(TypeOfWeather.WVHGT, hour, JsonPrimitive(it)) }
             value(item, "windWavePeriod")?.takeIf { it >= 0 }?.let { set(TypeOfWeather.WVPER, hour, JsonPrimitive(it)) }
             value(item, "windWaveDirection")?.let { set(TypeOfWeather.WVDIR, hour, JsonPrimitive(it)) }
+            value(item, "swellHeight")?.takeIf { it >= 0 }?.let { set(TypeOfWeather.SWELLHGT, hour, JsonPrimitive(it)) }
+            value(item, "swellPeriod")?.takeIf { it >= 0 }?.let { set(TypeOfWeather.SWELLPER, hour, JsonPrimitive(it)) }
+            value(item, "swellDirection")?.let { set(TypeOfWeather.SWELLDIR, hour, JsonPrimitive(it)) }
+            value(item, "waterTemperature")?.let { set(TypeOfWeather.WTMP, hour, JsonPrimitive(it)) }
         }
         val wind = fields[TypeOfWeather.WINDSPD.name]
         if (wind == null || wind.size() == 0) return null

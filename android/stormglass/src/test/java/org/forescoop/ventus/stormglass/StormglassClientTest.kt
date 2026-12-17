@@ -105,6 +105,10 @@ class StormglassClientTest {
         assertEquals(0.6, value("WVHGT", "0")!!, 0.0)
         assertEquals(4.0, value("WVPER", "0")!!, 0.0)
         assertEquals(265.0, value("WVDIR", "0")!!, 0.0)
+        assertEquals(1.1, value("SWELLHGT", "0")!!, 0.0)
+        assertEquals(12.0, value("SWELLPER", "0")!!, 0.0)
+        assertEquals(240.0, value("SWELLDIR", "0")!!, 0.0)
+        assertEquals(11.5, value("WTMP", "0")!!, 0.0)
         assertNull(value("HTSGW", "1"))
         assertEquals("America/Argentina/Salta", json.get("tz").asString)
         assertEquals(-3, json.get("gmt_hour_offset").asInt)
@@ -291,7 +295,11 @@ class StormglassClientTest {
               "waveDirection": {"sg": 250.0},
               "windWaveHeight": {"sg": 0.6},
               "windWavePeriod": {"sg": 4.0},
-              "windWaveDirection": {"sg": 265.0}
+              "windWaveDirection": {"sg": 265.0},
+              "swellHeight": {"sg": 1.1},
+              "swellPeriod": {"sg": 12.0},
+              "swellDirection": {"sg": 240.0},
+              "waterTemperature": {"sg": 11.5}
             },
             {
               "time": "2026-12-17T01:00:00+00:00",
