@@ -9,6 +9,7 @@ public enum StormglassForecastTranslator {
     public static let params = [
         "windSpeed", "gust", "windDirection", "airTemperature", "precipitation", "cloudCover", "humidity", "pressure",
         "waveHeight", "wavePeriod", "waveDirection", "windWaveHeight", "windWavePeriod", "windWaveDirection",
+        "swellHeight", "swellPeriod", "swellDirection", "waterTemperature",
     ]
 
     public static func forecastURL(latitude: Double, longitude: Double) -> URL? {
@@ -64,6 +65,10 @@ public enum StormglassForecastTranslator {
             if let height = value(item, "windWaveHeight"), height >= 0 { set(.WVHGT, hour, NSNumber(value: height)) }
             if let period = value(item, "windWavePeriod"), period >= 0 { set(.WVPER, hour, NSNumber(value: period)) }
             if let direction = value(item, "windWaveDirection") { set(.WVDIR, hour, NSNumber(value: direction)) }
+            if let height = value(item, "swellHeight"), height >= 0 { set(.SWELLHGT, hour, NSNumber(value: height)) }
+            if let period = value(item, "swellPeriod"), period >= 0 { set(.SWELLPER, hour, NSNumber(value: period)) }
+            if let direction = value(item, "swellDirection") { set(.SWELLDIR, hour, NSNumber(value: direction)) }
+            if let water = value(item, "waterTemperature") { set(.WTMP, hour, NSNumber(value: water)) }
         }
         guard let wind = fields[TypeOfWeather.WINDSPD.rawValue], !wind.isEmpty else { return nil }
         var info: [String: Any] = ["initstamp": start, "model_name": model.name]

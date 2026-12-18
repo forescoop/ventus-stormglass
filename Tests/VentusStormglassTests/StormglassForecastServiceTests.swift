@@ -35,7 +35,11 @@ final class StormglassForecastServiceTests: XCTestCase {
           "waveDirection": {"sg": 250.0},
           "windWaveHeight": {"sg": 0.6},
           "windWavePeriod": {"sg": 4.0},
-          "windWaveDirection": {"sg": 265.0}
+          "windWaveDirection": {"sg": 265.0},
+          "swellHeight": {"sg": 1.1},
+          "swellPeriod": {"sg": 12.0},
+          "swellDirection": {"sg": 240.0},
+          "waterTemperature": {"sg": 11.5}
         },
         {
           "time": "2026-12-17T01:00:00+00:00",
@@ -138,6 +142,10 @@ final class StormglassForecastServiceTests: XCTestCase {
         XCTAssertEqual(value(.WVHGT, "0"), 0.6)
         XCTAssertEqual(value(.WVPER, "0"), 4)
         XCTAssertEqual(value(.WVDIR, "0"), 265)
+        XCTAssertEqual(value(.SWELLHGT, "0"), 1.1)
+        XCTAssertEqual(value(.SWELLPER, "0"), 12)
+        XCTAssertEqual(value(.SWELLDIR, "0"), 240)
+        XCTAssertEqual(value(.WTMP, "0"), 11.5)
         XCTAssertNil(value(.HTSGW, "1"))
         XCTAssertEqual(map["tz"] as? String, "America/Argentina/Salta")
         XCTAssertEqual(map["gmt_hour_offset"] as? Int, -3)
