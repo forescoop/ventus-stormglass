@@ -10,6 +10,7 @@ public enum StormglassError: Error, Equatable {
     case http(Int)
     case invalidResponse
     case searchUnavailable
+    case noSavedForecast
 }
 
 public struct StormglassForecastService: ForecastProviding {
@@ -120,6 +121,10 @@ public struct StormglassForecastService: ForecastProviding {
 
     func forecast(_ url: URL, key: String) async throws -> (Data, Date) {
         if let entry = await cache.fresh(for: url, now: now()) { return (entry.body, entry.date) }
+        if ForecastCallPolicy.usesOnlySavedLimitedData {
+            guard let saved = await cache.staleEntry(for: url, now: now()) else { throw StormglassError.noSavedForecast }
+            return (saved.body, saved.date)
+        }
         do {
             let data = try await fetch(url, key: key)
             let fetchedAt = now()
