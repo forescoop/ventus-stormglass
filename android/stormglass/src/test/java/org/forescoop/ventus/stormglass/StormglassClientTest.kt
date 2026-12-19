@@ -2,10 +2,13 @@ package org.forescoop.ventus.stormglass
 
 import com.google.gson.JsonParser
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import org.forescoop.ventus.data.provider.CombinedForecastProvider
 import org.forescoop.ventus.data.provider.ForecastLocation
 import org.forescoop.ventus.data.provider.ForecastProviderLimitException
 import org.forescoop.ventus.data.provider.ForecastProviderUsage
+import org.forescoop.ventus.data.provider.SavedLimitedDataOnly
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -77,6 +80,21 @@ class StormglassClientTest {
         assertEquals(StormglassTranslator.PARAMS, url.queryParameter("params")!!.split(","))
         assertEquals(listOf(apiKey), client.keys)
         assertFalse(apiKey in url.toString())
+    }
+
+    @Test
+    fun savedDataOnlyNeverCallsTheNetwork() = runBlocking {
+        val clock = Clock(start)
+        val client = FakeClient(clock = clock)
+        val provider = CombinedForecastProvider(listOf(provider(client)))
+        assertThrows<StormglassException> { withContext(SavedLimitedDataOnly) { provider.forecast(bariloche, listOf("stormglass")) } }
+        assertEquals(0, client.sent.size)
+        assertEquals(0, client.usage.callsToday)
+        provider.forecast(bariloche, listOf("stormglass"))
+        clock.now = start + 8 * 3600 * 1000L
+        val reused = withContext(SavedLimitedDataOnly) { provider.forecast(bariloche, listOf("stormglass")) }
+        assertEquals(9.7, reused.forecasts.first().info!!.windSpeed("0")!!, 0.0)
+        assertEquals(1, client.sent.size)
     }
 
     @Test

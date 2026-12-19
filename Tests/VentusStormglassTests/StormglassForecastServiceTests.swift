@@ -206,6 +206,36 @@ final class StormglassForecastServiceTests: XCTestCase {
         ForecastProviderLimitError(providerID: "stormglass", providerName: "Stormglass", dailyLimit: 10, resetsAt: ForecastProviderLimitError.nextUTCMidnight(after: date))
     }
 
+    func testSavedDataOnlyNeverCallsTheNetwork() async throws {
+        let clock = Clock(start)
+        let recorder = RequestRecorder()
+        let usage = usage(clock: clock)
+        let service = service(clock: clock, usage: usage, recorder: recorder)
+        let bariloche = bariloche
+        func saved() async throws -> SpotForecast? {
+            try await ForecastCallPolicy.$usesOnlySavedLimitedData.withValue(true) {
+                try await withThrowingTaskGroup(of: SpotForecast?.self) { group in
+                    group.addTask { try await service.forecast(at: bariloche, modelIDs: ["stormglass"]) }
+                    return try await group.next() ?? nil
+                }
+            }
+        }
+        do {
+            _ = try await saved()
+            XCTFail("expected noSavedForecast")
+        } catch {
+            XCTAssertEqual(error as? StormglassError, .noSavedForecast)
+        }
+        XCTAssertEqual(usage.callsToday, 0)
+
+        _ = try await service.forecast(at: bariloche, modelIDs: ["stormglass"])
+        clock.now = start.addingTimeInterval(8 * 3600)
+        let reused = try await saved()
+        XCTAssertEqual(reused?.forecast?.windSpeed(hh: "0"), 9.7)
+        let calls = await recorder.requests.count
+        XCTAssertEqual(calls, 1)
+    }
+
     func testTheCacheSurvivesARestart() async throws {
         let folder = directory()
         let clock = Clock(start)

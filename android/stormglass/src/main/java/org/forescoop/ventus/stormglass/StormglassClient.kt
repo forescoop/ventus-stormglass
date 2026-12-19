@@ -4,12 +4,14 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.forescoop.ventus.data.provider.ForecastProviderLimitException
+import org.forescoop.ventus.data.provider.SavedLimitedDataOnlyKey
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -95,6 +97,10 @@ open class StormglassClient(
         val url = StormglassTranslator.forecastUrl(latitude, longitude)
         val key = url.toString()
         cache.fresh(key, clock())?.let { return parseObject(it.body) to it.savedMillis }
+        if (currentCoroutineContext()[SavedLimitedDataOnlyKey] != null) {
+            val saved = cache.staleEntry(key, clock()) ?: throw StormglassException(null, "No saved Stormglass forecast")
+            return parseObject(saved.body) to saved.savedMillis
+        }
         val body = try {
             fetch(url, apiKey).body.also { parseObject(it) }
         } catch (e: IOException) {
